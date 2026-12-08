@@ -26,11 +26,11 @@ const REGISTRO_BITS = 72;      // id 12 | flags 32 | cantidad 12 | a 8 | b 8
 const MAX_QUANTITY = 4095;     // el campo son 12 bits
 // Máximos confirmados en el almacén del GTI USA: Lustrous Metal (657), 8;
 // Well Water (674), 90.
-const MAX_QUANTITY_ITEM_US = { gti: { 657: 8, 674: 90 } };
+const MAX_QUANTITY_ITEM_US = { gti: { 674: 996 } };
 
-// En GTI USA, Lustrous Metal (657) suma los bits de la cantidad individualmente;
-// Losa de Piedra (661) y los demás ids comprobados suman el valor numérico.
-const QUANTITY_CHECKSUM_BITWISE_US = { gti: { 657: true } };
+// En GTI USA, Lustrous Metal (657) y Well Water (674) suman los bits de la
+// cantidad individualmente; los demás ids comprobados suman el valor numérico.
+const QUANTITY_CHECKSUM_BITWISE_US = { gti: { 657: true, 674: true } };
 
 function maxQuantity(juego, id, usa) {
   const limits = usa && MAX_QUANTITY_ITEM_US[juego];
@@ -99,6 +99,9 @@ const PERFILES = {
       almacen: { fichero: 'game_system', bit: 942,  conCantidad: true },
     },
     checksumFase: { game_data: 2, game_system: 4, game_header: 2 },
+    // Confirmado en el juego con el guardado USA del usuario: cambiar Rock Smash
+    // (431) por Flamethrower (372) requiere fase 1 para game_data.
+    checksumFaseUS: { game_data: 1 },
     prefijoUS: 51,
   },
   psmd: {
@@ -181,11 +184,16 @@ function popcountValor(valor, bits) {
 }
 
 function contribucionItem(item, juego, usa) {
+  // The USA build feeds item identifiers through the bit-at-a-time reader
+  // path. Quantities still use the regular integer transfer except for the
+  // known Lustrous Metal override below.
+  const id = usa ? popcountValor(item.id, 12)
+    : contribucionTransferencia(item.id, 12);
   const cantidad = usa && QUANTITY_CHECKSUM_BITWISE_US[juego]
     && QUANTITY_CHECKSUM_BITWISE_US[juego][item.id]
     ? popcountValor(item.quantity, 12)
     : contribucionTransferencia(item.quantity, 12);
-  return contribucionTransferencia(item.id, 12)
+  return id
     + contribucionTransferencia(item.flags >>> 0, 32)
     + cantidad
     + contribucionTransferencia(item.a, 8)
@@ -201,8 +209,11 @@ function deltaLista(anterior, nuevo, juego, usa) {
 }
 
 /** Posición del byte de checksum dentro de un fichero de guardado. */
-function checksumBit(data, perfil, fichero) {
-  const fase = perfil.checksumFase[fichero];
+function checksumBit(data, perfil, fichero, usa) {
+  const fases = usa && perfil.checksumFaseUS
+    ? { ...perfil.checksumFase, ...perfil.checksumFaseUS }
+    : perfil.checksumFase;
+  const fase = fases[fichero];
   if (fase === undefined) throw new Error('fichero desconocido: ' + fichero);
   const tope = data.length * 8 - 8;             // mayor posición posible
   return tope - (((tope - fase) % 8) + 8) % 8;  // el mayor L <= tope con L ≡ fase
@@ -398,12 +409,15 @@ async function cargar(juego, ficheros) {
     if (!streams[n]) throw errorClave('faltaFichero', n);
   }
 
+  const usa = juego === 'gti'
+    && Object.values(prefijos).some((n) => n === perfil.prefijoUS);
+
   // Sólo se calcula el checksum de los ficheros que el editor puede llegar a
   // tocar: la fase de los demás no está medida y no hace falta, porque salen
   // igual que entraron.
   const checksum = {};
   for (const n of necesarios) {
-    const pos = checksumBit(streams[n], perfil, n);
+    const pos = checksumBit(streams[n], perfil, n, usa);
     checksum[n] = { pos, byte: readBits(streams[n], pos, 8) };
   }
 
@@ -424,7 +438,9 @@ async function cargar(juego, ficheros) {
     }
   }
   return {
-    juego, perfil, crudos: ficheros, prefijos, streams, checksum, listas,
+    juego, perfil, crudos: ficheros, prefijos,
+    usa,
+    streams, checksum, listas,
     money: readBits(streams[perfil.dinero.fichero], perfil.dinero.bit, perfil.dinero.bits),
     plausible: Object.values(listas).every((lista) => coherente(lista)
       || (juego === 'gti' && lista === listas.bolsa && bolsaUSAValida(lista))),
@@ -491,7 +507,7 @@ function reconstruir(save, fichero, cambios) {
     for (const [clave, items] of Object.entries(cambios.listas || {})) {
       if (perfil.listas[clave].fichero !== fichero) continue;
       delta += deltaLista(save.listas[clave].items, items, juego,
-                          !!save.prefijos[fichero]);
+                          !!save.usa);
     }
   } else {
     // PSMD's checksum is bitwise for all fields currently edited.

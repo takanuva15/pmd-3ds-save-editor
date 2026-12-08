@@ -442,8 +442,17 @@ both. New USA inventory fixtures show an item-specific checksum exception:
 
 The saved item data is otherwise what the editor writes. These tests confirm that
 USA GTI Lustrous Metal (657) uses a bit-count checksum contribution and has a
-maximum stored quantity of 8. The editor applies both rules. Other tested items
-retain the numeric transfer contribution.
+maximum stored quantity of 8. Well Water (674), quantity 5 → 90, was also accepted
+with a bit-count checksum delta of +2 (checksum 127 → 129); the numeric delta of
++85 was rejected. The editor applies the verified item-specific rules. Other
+tested items retain the numeric transfer contribution.
+
+An emulator-accepted edit of the supplied USA save changes the last bag item from
+Rock Smash (431) to Flamethrower (372). Its `game_data` checksum is at **bit
+355169 (phase 1)** and changes from 244 to 242 (delta −2), matching the IDs'
+bit counts changing from 7 to 5. The USA profile therefore uses phase 1 for
+`game_data`; the European profile remains at phase 2. Other file phases are
+unchanged.
 
 Nothing could be checked about the Japanese version: no saves are in circulation.
 If its format differed, the editor would reject it because the item lists would not
