@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **Fork notice:** This fork fixes a save issue affecting USA ROMs and adds a
+> **Moves** page for editing move stats without grinding at a dojo.
+> It will be synced with the original repository once the maintainer approves the PRs there. Visit https://takanuva15.github.io/pmd-3ds-save-editor/ to try it out. (I haven't tested it with EUR saves, so let me know if you find an issue)
+
 # Save editor — Pokémon Mystery Dungeon (3DS)
 
 Edit the money, the bag and the storage of a *Gates to Infinity* or *Super Mystery
